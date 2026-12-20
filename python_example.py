@@ -8,6 +8,7 @@
 """
 
 import json
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -16,24 +17,34 @@ TOKEN = "你的token"
 
 
 def fetch(code, limit=1, date=None, fmt="json", timeout=10):
-    """查询开奖数据，返回 [{issue, time, numbers}, ...]。
+    """查询开奖数据，返回 [{issue, numbers, time}, ...]。
 
     :param code:  彩种代码，支持逗号分隔多个，如 "jnd28,btc28"
     :param limit: 返回行数（最新上限 100，按日期上限 1440）
     :param date:  按日期查询，格式 2026-12-20 或 20261220
-    :param fmt:   xml / json / json2 / jsons / jsonp / txt
+    :param fmt:   json / json2 / jsons / jsonp / xml / txt
     """
     params = {"token": TOKEN, "t": code, "p": fmt, "limit": limit}
     if date:
         params["date"] = date
     url = BASE + "?" + urllib.parse.urlencode(params)
-    with urllib.request.urlopen(url, timeout=timeout) as resp:
-        payload = json.loads(resp.read().decode("utf-8"))
-    if payload.get("code") != 0:
-        raise RuntimeError("接口错误 %s: %s" % (payload.get("code"), payload.get("msg")))
+
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        # 失败时返回 {code: 数字错误码, msg: 原因, extra: {...}}
+        err = json.loads(e.read().decode("utf-8"))
+        raise RuntimeError("接口错误 %s: %s" % (err.get("code"), err.get("msg")))
+
+    # 注意：成功时 payload["code"] 是彩种代码，不是状态码，不能拿它判断成功
     return [
-        {"issue": row["number"], "time": row["time"], "numbers": row["data"].split(",")}
-        for row in payload["data"]
+        {
+            "issue": row["expect"],
+            "numbers": row["opencode"].split(","),
+            "time": row["opentime"],
+        }
+        for row in (payload.get("data") or [])
     ]
 
 
