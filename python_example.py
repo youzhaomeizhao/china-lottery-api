@@ -2,54 +2,58 @@
 """中国彩票开奖数据 API - Python 调用示例
 
 文档: https://www.qqcp.net/api-doc.html
+接口: https://api.qqcp.net/api
+
+使用前把 TOKEN 换成你自己的接口密钥（账户中心「接口管理」获取）。
 """
 
 import json
-import time
+import urllib.parse
 import urllib.request
 
-BASE = "https://www.qqcp.net/api.php"
+BASE = "https://api.qqcp.net/api"
+TOKEN = "你的token"
 
 
-def latest(code, token="demo", timeout=10):
-    """查询某一彩种的最新开奖结果。
+def fetch(code, limit=1, date=None, fmt="json", timeout=10):
+    """查询开奖数据，返回 [{issue, time, numbers}, ...]。
 
-    :param code: 彩种代码，如 bjpk10 / ssq / jnd28
-    :return: dict(expect, numbers, time, timestamp) 或 None
+    :param code:  彩种代码，支持逗号分隔多个，如 "jnd28,btc28"
+    :param limit: 返回行数（最新上限 100，按日期上限 1440）
+    :param date:  按日期查询，格式 2026-12-20 或 20261220
+    :param fmt:   xml / json / json2 / jsons / jsonp / txt
     """
-    url = "%s?name=%s&format=json&token=%s" % (BASE, code, token)
+    params = {"token": TOKEN, "t": code, "p": fmt, "limit": limit}
+    if date:
+        params["date"] = date
+    url = BASE + "?" + urllib.parse.urlencode(params)
     with urllib.request.urlopen(url, timeout=timeout) as resp:
         payload = json.loads(resp.read().decode("utf-8"))
-    if not payload.get("data"):
-        return None
-    row = payload["data"][0]
-    return {
-        "expect": row["expect"],
-        "numbers": row["opencode"].split(","),
-        "time": row["opentime"],
-        "timestamp": int(row["opentimestamp"]),
-    }
+    if payload.get("code") != 0:
+        raise RuntimeError("接口错误 %s: %s" % (payload.get("code"), payload.get("msg")))
+    return [
+        {"issue": row["number"], "time": row["time"], "numbers": row["data"].split(",")}
+        for row in payload["data"]
+    ]
 
 
-def watch(codes, interval=30):
-    """轮询多个彩种，仅在期号变化时输出。"""
-    seen = {}
-    while True:
-        for code in codes:
-            try:
-                data = latest(code)
-            except Exception as exc:
-                print("[%s] 请求失败: %s" % (code, exc))
-                continue
-            if not data:
-                continue
-            if seen.get(code) != data["expect"]:
-                seen[code] = data["expect"]
-                print("%s 第 %s 期 -> %s (%s)" % (
-                    code, data["expect"], " ".join(data["numbers"]), data["time"]))
-        time.sleep(interval)
+def ping():
+    """自检 token：状态、已授权彩种、到期时间、绑定 IP、限流参数。"""
+    url = "%s?token=%s&t=ping" % (BASE, TOKEN)
+    with urllib.request.urlopen(url, timeout=10) as resp:
+        return json.loads(resp.read().decode("utf-8"))
 
 
 if __name__ == "__main__":
-    for c in ("bjpk10", "ssq", "jnd28"):
-        print(latest(c))
+    # 先自检，确认 token 与授权状态
+    # print(ping())
+
+    for row in fetch("cqssc", limit=5):
+        print(row["issue"], row["time"], " ".join(row["numbers"]))
+
+    # 一次取多个彩种
+    try:
+        for row in fetch("jnd28,btc28", limit=2):
+            print(row["issue"], " ".join(row["numbers"]))
+    except RuntimeError as exc:
+        print("批量查询失败:", exc)
