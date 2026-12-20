@@ -44,9 +44,9 @@ GET https://www.qqcp.net/api.php
 
 ## 调用示例
 
-- Python：[`examples/python_example.py`](examples/python_example.py)
-- JavaScript：[`examples/javascript_example.js`](examples/javascript_example.js)
-- cURL：[`examples/curl_example.sh`](examples/curl_example.sh)
+- Python：[`python_example.py`](python_example.py)
+- JavaScript：[`javascript_example.js`](javascript_example.js)
+- cURL：[`curl_example.sh`](curl_example.sh)
 
 ## 常用彩种代码
 
